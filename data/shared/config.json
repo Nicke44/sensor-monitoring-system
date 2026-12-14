@@ -1,0 +1,17 @@
+{
+  "max_workers": 4,
+  "timeout_seconds": 1.0,
+  "thresholds": {
+    "temperature": {
+      "min": 0,
+      "max": 30
+    },
+    "humidity": {
+      "min": 20,
+      "max": 70
+    },
+    "energy": {
+      "max": 500
+    }
+  }
+}

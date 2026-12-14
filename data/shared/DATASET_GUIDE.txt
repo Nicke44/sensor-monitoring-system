@@ -1,0 +1,16 @@
+ENGINEERING - common instructor-provided reference data
+
+All groups MUST use the same files unchanged for the mandatory reference demonstration.
+You can create additional test data, but keep the reference originals in the project ZIP.
+
+sensors.csv: common device definitions and simulated I/O delays in milliseconds.
+readings.csv: four baseline records. EXACTLY two alerts: T02 and H01.
+config.json: 4 workers, 1.0 second timeout, temperature [0,30], humidity [20,70], energy <=500.
+readings_extended.csv: boundary values, disabled device, simulated timeout (T99, delay 1600ms).
+readings_faults.csv: bad numeric field, bad timestamp, unknown sensor, disabled device, timeout and a valid reading.
+readings_benchmark.csv: same 80-record workload for sequential and concurrent timing, run from the same input each time.
+
+T=30, H=20 and E=500 do NOT trigger alerts.
+Sequential and concurrent mode must yield the same sorted valid results, alerts, error/failure list.
+Some timeouts require proper overall timeout design; simply exiting a future.as_completed loop is not enough.
+Report real timings, not an assumed speedup.
