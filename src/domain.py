@@ -1,15 +1,27 @@
 from abc import ABC, abstractmethod
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 
 
+def evaluate_threshold(value: float, min_value: float | None=None, max_value: float | None=None) -> tuple[bool, str | None]:
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite value: {value}")
+    if min_value is not None and value < min_value:
+        return True, f"value_below_min ({value} < {min_value})"
+    if max_value is not None and value > max_value:
+        return True, f"value_above_max ({value} > {max_value})"
+    return False, None
+
+
 class Sensor(ABC):
-    def __init__(self, _sensor_id: str, _location: str, _delay_ms: int, _enabled: bool) -> None:
-        self._sensor_id = _sensor_id
-        self._location = _location
-        self._delay_ms = _delay_ms
-        self._enabled = _enabled
+    def __init__(self, sensor_id: str, location: str, delay_ms: int, enabled: bool) -> None:
+        if delay_ms < 0:
+            raise ValueError(f"delay_ms must be non-negative, got {delay_ms}")
+        self._sensor_id = sensor_id
+        self._location = location
+        self._delay_ms = delay_ms
+        self._enabled = enabled
 
     @property
     def sensor_id(self) -> str:
@@ -41,60 +53,44 @@ class Sensor(ABC):
 
 
 class TemperatureSensor(Sensor):
-    def __init__(self, _sensor_id: str, _location: str, _delay_ms: int, _enabled: bool, _min_temp: float, _max_temp: float) -> None:
-        super().__init__(_sensor_id, _location, _delay_ms, _enabled)
-        self._min_temp = _min_temp
-        self._max_temp = _max_temp
+    def __init__(self, sensor_id: str, location: str, delay_ms: int, enabled: bool, min_temp: float, max_temp: float) -> None:
+        super().__init__(sensor_id, location, delay_ms, enabled)
+        self._min_temp = min_temp
+        self._max_temp = max_temp
 
     @property
     def sensor_type(self) -> str:
         return "temperature"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        if not math.isfinite(value):
-            raise ValueError(f"Non-finite temperature value: {value}")
-        if value < self._min_temp:
-            return True, f"temperature_below_min ({value} < {self._min_temp})"
-        if value > self._max_temp:
-            return True, f"temperature_above_max ({value} > {self._max_temp})"
-        return False, None
+        return evaluate_threshold(value, self._min_temp, self._max_temp)
 
 
 class HumiditySensor(Sensor):
-    def __init__(self, _sensor_id: str, _location: str, _delay_ms: int, _enabled: bool, _min_humidity: float, _max_humidity: float) -> None:
-        super().__init__(_sensor_id, _location, _delay_ms, _enabled)
-        self._min_humidity = _min_humidity
-        self._max_humidity = _max_humidity
+    def __init__(self, sensor_id: str, location: str, delay_ms: int, enabled: bool, min_humidity: float, max_humidity: float) -> None:
+        super().__init__(sensor_id, location, delay_ms, enabled)
+        self._min_humidity = min_humidity
+        self._max_humidity = max_humidity
 
     @property
     def sensor_type(self) -> str:
         return "humidity"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        if not math.isfinite(value):
-            raise ValueError(f"Non-finite humidity value: {value}")
-        if value < self._min_humidity:
-            return True, f"humidity_below_min ({value} < {self._min_humidity})"
-        if value > self._max_humidity:
-            return True, f"humidity_above_max ({value} > {self._max_humidity})"
-        return False, None
+        return evaluate_threshold(value, self._min_humidity, self._max_humidity)
 
 
 class EnergySensor(Sensor):
-    def __init__(self, _sensor_id: str, _location: str, _delay_ms: int, _enabled: bool, _max_energy: float) -> None:
-        super().__init__(_sensor_id, _location, _delay_ms, _enabled)
-        self._max_energy = _max_energy
+    def __init__(self, sensor_id: str, location: str, delay_ms: int, enabled: bool, max_energy: float) -> None:
+        super().__init__(sensor_id, location, delay_ms, enabled)
+        self._max_energy = max_energy
 
     @property
     def sensor_type(self) -> str:
         return "energy"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        if not math.isfinite(value):
-            raise ValueError(f"Non-finite energy value: {value}")
-        if value > self._max_energy:
-            return True, f"energy_above_max ({value} > {self._max_energy})"
-        return False, None
+        return evaluate_threshold(value, None, self._max_energy)
 
 @dataclass(frozen=True)
 class SystemConfig:
@@ -127,3 +123,11 @@ class ProcessedReading:
     value: float
     status: str
     alert_reason: str | None = None
+
+@dataclass(frozen=True)
+class CollectionReport:
+    mode: str
+    readings: list[ProcessedReading]
+    alerts: list[SensorFailure]
+    counts: dict[str, int]
+    elapsed_seconds: float
