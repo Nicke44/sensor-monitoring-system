@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 import math
+import time
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -45,7 +46,8 @@ class Sensor(ABC):
         """Return the sensor type ('temperature', 'humidity', 'energy')."""
 
     def simulate_io(self) -> None:
-        return
+        if self._delay_ms > 0:
+            time.sleep(self._delay_ms / 1000.0)
 
     @abstractmethod
     def evaluate(self, value: float) -> tuple[bool, str | None]:
@@ -128,6 +130,7 @@ class ProcessedReading:
 class CollectionReport:
     mode: str
     readings: list[ProcessedReading]
-    alerts: list[SensorFailure]
+    alerts: list[ProcessedReading]
+    failures: list[SensorFailure]
     counts: dict[str, int]
     elapsed_seconds: float
