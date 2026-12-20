@@ -264,12 +264,40 @@ class SensorCollector:
     def _process_single(self, reading: RawReading) -> ProcessedReading | SensorFailure:
         pass
 
+
     @staticmethod
-    def _build_report(mode: str, 
-                      readings: list[ProcessedReading],
-                      failures: list[SensorFailure],
-                      elapsed_seconds: float) -> CollectionReport:
-        pass
+    def _build_report(
+        mode: str,
+        readings: list[ProcessedReading],
+        failures: list[SensorFailure],
+        elapsed_seconds: float,
+    ) -> CollectionReport:
+        # Extract alert records separately so callers can inspect alerts without re-filtering.
+        triggered_alerts = [entry for entry in readings if entry.status == "alert"]
+        processed_total = len(readings)
+        failure_total = len(failures)
+        alert_total = len(triggered_alerts)
+        healthy_total = processed_total - alert_total
+
+        # Build a flat summary dictionary matching the CollectionReport contract.
+        summary_counts = {
+            "total": processed_total + failure_total,
+            "processed": processed_total,
+            "ok": healthy_total,
+            "alerts": alert_total,
+            "failures": failure_total,
+        }
+
+        # Copy lists defensively so later mutations outside the report cannot corrupt it.
+        return CollectionReport(
+            mode=mode,
+            readings=list(readings),
+            alerts=triggered_alerts,
+            failures=list(failures),
+            counts=summary_counts,
+            elapsed_seconds=elapsed_seconds,
+        )
+
 
     def collect_sequential(self, readings: Iterable[RawReading | SensorFailure]) -> CollectionReport:
         start = time.perf_counter()
@@ -364,11 +392,115 @@ class SensorCollector:
 
 
 class ReportExporter:
+    """Export a CollectionReport to JSON or CSV with consistent formatting."""
 
     @staticmethod
     def to_json(report: CollectionReport, output_path: Path) -> None:
-        pass
+        """Write a CollectionReport as formatted JSON using explicit dicts.
+
+        Creates missing parent directories automatically and formats
+        timestamps as ISO-8601 strings (preserving None for failures without
+        a timestamp).
+        """
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        payload = {
+            "mode": report.mode,
+            "elapsed_seconds": report.elapsed_seconds,
+            "counts": dict(report.counts),
+            "readings": [
+                {
+                    "sensor_id": item.sensor_id,
+                    "sensor_type": item.sensor_type,
+                    "location": item.location,
+                    "timestamp": item.timestamp.isoformat(),
+                    "value": item.value,
+                    "status": item.status,
+                    "alert_reason": item.alert_reason,
+                }
+                for item in report.readings
+            ],
+            "alerts": [
+                {
+                    "sensor_id": item.sensor_id,
+                    "sensor_type": item.sensor_type,
+                    "location": item.location,
+                    "timestamp": item.timestamp.isoformat(),
+                    "value": item.value,
+                    "status": item.status,
+                    "alert_reason": item.alert_reason,
+                }
+                for item in report.alerts
+            ],
+            "failures": [
+                {
+                    "sensor_id": err.sensor_id,
+                    "timestamp": err.timestamp.isoformat() if err.timestamp is not None else None,
+                    "category": err.category,
+                    "message": err.message,
+                }
+                for err in report.failures
+            ],
+        }
+
+        with output_path.open("w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, indent=2)
 
     @staticmethod
     def to_csv(report: CollectionReport, output_path: Path) -> None:
-        pass
+        """Write readings and failures from a CollectionReport into a single CSV.
+
+        Creates missing parent directories automatically and unifies processed
+        readings (including alerts) and failures under a single schema using
+        ``record_type`` ('reading' or 'failure') and ISO-8601 timestamps.
+        """
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        fieldnames = [
+            "record_type",
+            "sensor_id",
+            "sensor_type",
+            "location",
+            "timestamp",
+            "value",
+            "status",
+            "alert_reason",
+            "category",
+            "message",
+        ]
+
+        with output_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+
+            for item in report.readings:
+                writer.writerow(
+                    {
+                        "record_type": "reading",
+                        "sensor_id": item.sensor_id,
+                        "sensor_type": item.sensor_type,
+                        "location": item.location,
+                        "timestamp": item.timestamp.isoformat(),
+                        "value": item.value,
+                        "status": item.status,
+                        "alert_reason": item.alert_reason or "",
+                        "category": "",
+                        "message": "",
+                    }
+                )
+
+            for err in report.failures:
+                writer.writerow(
+                    {
+                        "record_type": "failure",
+                        "sensor_id": err.sensor_id,
+                        "sensor_type": "",
+                        "location": "",
+                        "timestamp": err.timestamp.isoformat() if err.timestamp is not None else "",
+                        "value": "",
+                        "status": "failure",
+                        "alert_reason": "",
+                        "category": err.category,
+                        "message": err.message,
+                    }
+                )
