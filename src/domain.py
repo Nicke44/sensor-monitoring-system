@@ -94,6 +94,7 @@ class EnergySensor(Sensor):
     def evaluate(self, value: float) -> tuple[bool, str | None]:
         return evaluate_threshold(value, None, self._max_energy)
 
+
 @dataclass(frozen=True)
 class SystemConfig:
     max_workers: int
@@ -125,6 +126,7 @@ class ProcessedReading:
     value: float
     status: str
     alert_reason: str | None = None
+
 
 @dataclass(frozen=True)
 class CollectionReport:
