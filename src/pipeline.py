@@ -3,7 +3,8 @@ import json
 import math
 from pathlib import Path
 from typing import Iterable, Iterator
-from datetime import datetime
+from datetime import datetime, time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 from src.domain import (
     CollectionReport,
@@ -271,10 +272,95 @@ class SensorCollector:
         pass
 
     def collect_sequential(self, readings: Iterable[RawReading | SensorFailure]) -> CollectionReport:
-        pass
+        start = time.perf_counter()
+        processed: list[ProcessedReading] = []
+        failures: list[SensorFailure] = []
+
+        for item in readings:
+            # Preserve upstream parsing failures without re-processing them.
+            if isinstance(item, SensorFailure):
+                failures.append(item)
+                continue
+
+            try:
+                result = self._process_single(item)
+            except Exception as exc:
+                # Keep processing remaining readings even if one raises unexpectedly.
+                failures.append(
+                    SensorFailure(
+                        sensor_id=item.sensor_id,
+                        timestamp=item.timestamp,
+                        category="processing_error",
+                        message=f"Unexpected error for {item.sensor_id!r}: {exc}",
+                    )
+                )
+            else:
+                if isinstance(result, SensorFailure):
+                    failures.append(result)
+                else:
+                    processed.append(result)
+
+        elapsed = time.perf_counter() - start
+        return self._build_report("sequential", processed, failures, elapsed)
 
     def collect_concurrent(self, readings: Iterable[RawReading | SensorFailure]) -> CollectionReport:
-        pass
+        start = time.perf_counter()
+        processed: list[ProcessedReading] = []
+        failures: list[SensorFailure] = []
+        raw_readings: list[RawReading] = []
+
+        # Separate upstream parsing failures from valid raw readings to process.
+        for item in readings:
+            if isinstance(item, SensorFailure):
+                failures.append(item)
+            else:
+                raw_readings.append(item)
+
+        executor = ThreadPoolExecutor(max_workers=self._config.max_workers)
+        timed_out = False
+
+        try:
+            # Submit all readings to the thread pool while preserving input order.
+            futures = [
+                (executor.submit(self._process_single, reading), reading)
+                for reading in raw_readings
+            ]
+
+            for future, reading in futures:
+                try:
+                    result = future.result(timeout=self._config.timeout_seconds)
+                except (TimeoutError, FuturesTimeoutError):
+                    timed_out = True
+                    future.cancel()
+                    failures.append(
+                        SensorFailure(
+                            sensor_id=reading.sensor_id,
+                            timestamp=reading.timestamp,
+                            category="timeout",
+                            message=f"Processing timed out after {self._config.timeout_seconds}s.",
+                        )
+                    )
+                except Exception as exc:
+                    # Record unexpected runtime errors without stopping the remaining readings.
+                    failures.append(
+                        SensorFailure(
+                            sensor_id=reading.sensor_id,
+                            timestamp=reading.timestamp,
+                            category="processing_error",
+                            message=f"Unexpected error for {reading.sensor_id!r}: {exc}",
+                        )
+                    )
+                else:
+                    if isinstance(result, SensorFailure):
+                        failures.append(result)
+                    else:
+                        processed.append(result)
+        finally:
+            # Avoid hanging on timed-out worker threads when exiting.
+            executor.shutdown(wait=not timed_out, cancel_futures=timed_out)
+
+        elapsed = datetime.perf_counter() - start
+        return self._build_report("concurrent", processed, failures, elapsed)
 
 
 class ReportExporter:
