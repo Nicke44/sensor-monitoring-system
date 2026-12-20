@@ -1,0 +1,127 @@
+from typing import Callable
+
+# Type alias for factory functions that instantiate a concrete Sensor from CSV/config data.
+SensorFactory = Callable[[str, str, int, bool, dict[str, float]], Sensor]
+
+# Registry map from normalized sensor type string to its constructor wrapper.
+# Kept outside SensorRegistry so the class UML surface remains unchanged.
+SENSOR_FACTORIES: dict[str, SensorFactory] = {
+    # Temperature sensors require both min and max bounds from config thresholds.
+    "temperature": lambda sensor_id, location, delay_ms, enabled, bounds: TemperatureSensor(
+        sensor_id=sensor_id,
+        location=location,
+        delay_ms=delay_ms,
+        enabled=enabled,
+        min_temp=bounds["min"],
+        max_temp=bounds["max"],
+    ),
+    # Humidity sensors require both min and max bounds from config thresholds.
+    "humidity": lambda sensor_id, location, delay_ms, enabled, bounds: HumiditySensor(
+        sensor_id=sensor_id,
+        location=location,
+        delay_ms=delay_ms,
+        enabled=enabled,
+        min_humidity=bounds["min"],
+        max_humidity=bounds["max"],
+    ),
+    # Energy sensors only define an upper bound (max).
+    "energy": lambda sensor_id, location, delay_ms, enabled, bounds: EnergySensor(
+        sensor_id=sensor_id,
+        location=location,
+        delay_ms=delay_ms,
+        enabled=enabled,
+        max_energy=bounds["max"],
+    ),
+}
+
+def load_from_csv(self, path: Path, config: SystemConfig) -> None:
+    required_columns = {"sensor_id", "type"}
+
+    with path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        # Fail fast if the CSV schema is missing mandatory columns.
+        if not reader.fieldnames or not required_columns.issubset(reader.fieldnames):
+            missing = required_columns - set(reader.fieldnames or [])
+            raise ValueError(f"Sensors CSV missing required columns: {sorted(missing)}")
+
+        for row_num, row in enumerate(reader, start=2):
+            sensor_id = (row.get("sensor_id") or "").strip()
+            sensor_type = (row.get("type") or "").strip().lower()
+            location = (row.get("location") or "").strip()
+            raw_delay = (row.get("delay_ms") or "0").strip()
+            raw_enabled = (row.get("enabled") or "true").strip().lower()
+
+            if not sensor_id:
+                self._registration_failures.append(
+                    SensorFailure(
+                        sensor_id="UNKNOWN",
+                        timestamp=None,
+                        category="invalid_sensor_id",
+                        message=f"Row {row_num}: missing sensor_id.",
+                    )
+                )
+                continue
+
+            try:
+                delay_ms = int(raw_delay)
+                if delay_ms < 0:
+                    raise ValueError("delay_ms must be non-negative")
+            except ValueError:
+                self._registration_failures.append(
+                    SensorFailure(
+                        sensor_id=sensor_id,
+                        timestamp=None,
+                        category="invalid_delay_ms",
+                        message=f"Row {row_num}: invalid delay_ms {raw_delay!r}.",
+                    )
+                )
+                continue
+
+            # Strict boolean parsing matching the CSV format ("true" / "false").
+            if raw_enabled == "true":
+                enabled = True
+            elif raw_enabled == "false":
+                enabled = False
+            else:
+                self._registration_failures.append(
+                    SensorFailure(
+                        sensor_id=sensor_id,
+                        timestamp=None,
+                        category="invalid_enabled",
+                        message=f"Row {row_num}: invalid enabled flag {raw_enabled!r} (expected 'true' or 'false').",
+                    )
+                )
+                continue
+
+            # Ensure both the factory and threshold bounds exist before instantiating.
+            factory = SENSOR_FACTORIES.get(sensor_type)
+            bounds = config.thresholds.get(sensor_type)
+            if factory is None or bounds is None:
+                self._registration_failures.append(
+                    SensorFailure(
+                        sensor_id=sensor_id,
+                        timestamp=None,
+                        category="invalid_sensor_type",
+                        message=f"Row {row_num}: unsupported sensor type {sensor_type!r}.",
+                    )
+                )
+                continue
+
+            try:
+                self._sensors[sensor_id] = factory(
+                    sensor_id,
+                    location,
+                    delay_ms,
+                    enabled,
+                    bounds,
+                )
+            except Exception as exc:
+                # Keep loading remaining sensors if a single row fails instantiation.
+                self._registration_failures.append(
+                    SensorFailure(
+                        sensor_id=sensor_id,
+                        timestamp=None,
+                        category="sensor_init_error",
+                        message=f"Row {row_num}: failed to initialize {sensor_type!r} sensor: {exc}",
+                    )
+                )

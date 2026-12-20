@@ -126,8 +126,126 @@ class SensorRegistry:
         self._sensors: dict[str, Sensor] = {}
         self._registration_failures: list[SensorFailure] = []
 
+    @staticmethod
+    def _build_sensor(
+        sensor_id: str,
+        sensor_type: str,
+        location: str,
+        delay_ms: int,
+        enabled: bool,
+        bounds: dict[str, float],
+    ) -> Sensor:
+        # Instantiate the concrete sensor subclass because each type has a different constructor signature.
+        match sensor_type:
+            case "temperature":
+                return TemperatureSensor(
+                    sensor_id=sensor_id,
+                    location=location,
+                    delay_ms=delay_ms,
+                    enabled=enabled,
+                    min_temp=bounds["min"],
+                    max_temp=bounds["max"],
+                )
+            case "humidity":
+                return HumiditySensor(
+                    sensor_id=sensor_id,
+                    location=location,
+                    delay_ms=delay_ms,
+                    enabled=enabled,
+                    min_humidity=bounds["min"],
+                    max_humidity=bounds["max"],
+                )
+            case "energy":
+                return EnergySensor(
+                    sensor_id=sensor_id,
+                    location=location,
+                    delay_ms=delay_ms,
+                    enabled=enabled,
+                    max_energy=bounds["max"],
+                )
+            case _:
+                raise ValueError(f"Unsupported sensor type: {sensor_type!r}")
+
     def load_from_csv(self, path: Path, config: SystemConfig) -> None:
-        pass
+        required_columns = {"sensor_id", "type"}
+
+        with path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            # Fail fast if the CSV schema itself is missing mandatory columns.
+            if not reader.fieldnames or not required_columns.issubset(reader.fieldnames):
+                missing = required_columns - set(reader.fieldnames or [])
+                raise ValueError(f"Sensors CSV missing required columns: {sorted(missing)}")
+
+            for row_num, row in enumerate(reader, start=2):
+                sensor_id = (row.get("sensor_id") or "").strip()
+                sensor_type = (row.get("type") or "").strip().lower()
+                location = (row.get("location") or "").strip()
+                raw_delay = (row.get("delay_ms") or "0").strip()
+                raw_enabled = (row.get("enabled") or "true").strip().lower()
+
+                if not sensor_id:
+                    self._registration_failures.append(
+                        SensorFailure(
+                            sensor_id="UNKNOWN",
+                            timestamp=None,
+                            category="invalid_sensor_id",
+                            message=f"Row {row_num}: missing sensor_id.",
+                        )
+                    )
+                    continue
+
+                try:
+                    delay_ms = int(raw_delay)
+                    if delay_ms < 0:
+                        raise ValueError("delay_ms must be non-negative")
+                except ValueError:
+                    self._registration_failures.append(
+                        SensorFailure(
+                            sensor_id=sensor_id,
+                            timestamp=None,
+                            category="invalid_delay_ms",
+                            message=f"Row {row_num}: invalid delay_ms {raw_delay!r}.",
+                        )
+                    )
+                    continue
+
+                # Strict boolean parsing matching the CSV format ("true" / "false").
+                if raw_enabled == "true":
+                    enabled = True
+                elif raw_enabled == "false":
+                    enabled = False
+                else:
+                    self._registration_failures.append(
+                        SensorFailure(
+                            sensor_id=sensor_id,
+                            timestamp=None,
+                            category="invalid_enabled",
+                            message=f"Row {row_num}: invalid enabled flag {raw_enabled!r} (expected 'true' or 'false').",
+                        )
+                    )
+                    continue
+
+                # Record a registration failure instead of aborting the whole CSV load.
+                bounds = config.thresholds.get(sensor_type)
+                if bounds is None:
+                    self._registration_failures.append(
+                        SensorFailure(
+                            sensor_id=sensor_id,
+                            timestamp=None,
+                            category="invalid_sensor_type",
+                            message=f"Row {row_num}: unsupported sensor type {sensor_type!r}.",
+                        )
+                    )
+                    continue
+
+                self._sensors[sensor_id] = self._build_sensor(
+                    sensor_id=sensor_id,
+                    sensor_type=sensor_type,
+                    location=location,
+                    delay_ms=delay_ms,
+                    enabled=enabled,
+                    bounds=bounds,
+                )
 
     def get_sensor(self, sensor_id: str) -> Sensor | None:
         return self._sensors.get(sensor_id)
