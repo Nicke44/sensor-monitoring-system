@@ -262,8 +262,36 @@ class SensorCollector:
         self._config = config
 
     def _process_single(self, reading: RawReading) -> ProcessedReading | SensorFailure:
-        pass
+        """Simulate I/O and evaluate threshold rules for a single raw reading."""
+        sensor = self._registry.get_sensor(reading.sensor_id)
+        if sensor is None:
+            return SensorFailure(
+                sensor_id=reading.sensor_id,
+                timestamp=reading.timestamp,
+                category="unknown_sensor",
+                message=f"Sensor {reading.sensor_id!r} is not registered.",
+            )
 
+        if not sensor.enabled:
+            return SensorFailure(
+                sensor_id=reading.sensor_id,
+                timestamp=reading.timestamp,
+                category="sensor_disabled",
+                message=f"Sensor {reading.sensor_id!r} is disabled.",
+            )
+
+        sensor.simulate_io()
+        is_alert, alert_reason = sensor.evaluate(reading.value)
+
+        return ProcessedReading(
+            sensor_id=reading.sensor_id,
+            sensor_type=sensor.sensor_type,
+            location=sensor.location,
+            timestamp=reading.timestamp,
+            value=reading.value,
+            status="alert" if is_alert else "ok",
+            alert_reason=alert_reason,
+        )
 
     @staticmethod
     def _build_report(
