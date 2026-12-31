@@ -1,0 +1,9 @@
+record_type,sensor_id,sensor_type,location,timestamp,value,status,alert_reason,category,message
+reading,E02,energy,Workshop,2026-12-03T10:00:00,500.0,ok,,,
+reading,E03,energy,Lab-C,2026-12-03T10:00:00,530.0,alert,value_above_max (530.0 > 500.0),,
+reading,H02,humidity,Library,2026-12-03T10:00:00,20.0,ok,,,
+reading,H03,humidity,Lab-C,2026-12-03T10:00:00,75.0,alert,value_above_max (75.0 > 70.0),,
+reading,T03,temperature,Library,2026-12-03T10:00:00,30.0,ok,,,
+reading,T04,temperature,Workshop,2026-12-03T10:00:00,-2.0,alert,value_below_min (-2.0 < 0.0),,
+failure,T05,,,2026-12-03T10:00:00,,failure,,sensor_disabled,Sensor 'T05' is disabled.
+failure,T99,,,2026-12-03T10:00:00,,failure,,timeout,Processing timed out after 1.0s.

@@ -1,0 +1,55 @@
+{
+  "mode": "concurrent",
+  "elapsed_seconds": 1.0091271000019333,
+  "counts": {
+    "total": 6,
+    "healthy": 1,
+    "alert": 0,
+    "failed": 4,
+    "skipped": 1
+  },
+  "readings": [
+    {
+      "sensor_id": "E01",
+      "sensor_type": "energy",
+      "location": "Lab-B",
+      "timestamp": "2026-12-04T08:00:00",
+      "value": 420.0,
+      "status": "ok",
+      "alert_reason": null
+    }
+  ],
+  "alerts": [],
+  "failures": [
+    {
+      "sensor_id": "T01",
+      "timestamp": "2026-12-04T08:00:00",
+      "category": "invalid_value",
+      "message": "Row 2: invalid value 'not-a-number'."
+    },
+    {
+      "sensor_id": "T05",
+      "timestamp": "2026-12-04T08:00:00",
+      "category": "sensor_disabled",
+      "message": "Sensor 'T05' is disabled."
+    },
+    {
+      "sensor_id": "T99",
+      "timestamp": "2026-12-04T08:00:00",
+      "category": "timeout",
+      "message": "Processing timed out after 1.0s."
+    },
+    {
+      "sensor_id": "UNKNOWN",
+      "timestamp": "2026-12-04T08:00:00",
+      "category": "unknown_sensor",
+      "message": "Sensor 'UNKNOWN' is not registered."
+    },
+    {
+      "sensor_id": "H01",
+      "timestamp": null,
+      "category": "invalid_timestamp",
+      "message": "Row 3: invalid ISO timestamp 'bad-date'."
+    }
+  ]
+}

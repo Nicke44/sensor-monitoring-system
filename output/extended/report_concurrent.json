@@ -1,0 +1,110 @@
+{
+  "mode": "concurrent",
+  "elapsed_seconds": 1.3474994999996852,
+  "counts": {
+    "total": 8,
+    "healthy": 3,
+    "alert": 3,
+    "failed": 1,
+    "skipped": 1
+  },
+  "readings": [
+    {
+      "sensor_id": "E02",
+      "sensor_type": "energy",
+      "location": "Workshop",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 500.0,
+      "status": "ok",
+      "alert_reason": null
+    },
+    {
+      "sensor_id": "E03",
+      "sensor_type": "energy",
+      "location": "Lab-C",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 530.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (530.0 > 500.0)"
+    },
+    {
+      "sensor_id": "H02",
+      "sensor_type": "humidity",
+      "location": "Library",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 20.0,
+      "status": "ok",
+      "alert_reason": null
+    },
+    {
+      "sensor_id": "H03",
+      "sensor_type": "humidity",
+      "location": "Lab-C",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 75.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (75.0 > 70.0)"
+    },
+    {
+      "sensor_id": "T03",
+      "sensor_type": "temperature",
+      "location": "Library",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 30.0,
+      "status": "ok",
+      "alert_reason": null
+    },
+    {
+      "sensor_id": "T04",
+      "sensor_type": "temperature",
+      "location": "Workshop",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": -2.0,
+      "status": "alert",
+      "alert_reason": "value_below_min (-2.0 < 0.0)"
+    }
+  ],
+  "alerts": [
+    {
+      "sensor_id": "E03",
+      "sensor_type": "energy",
+      "location": "Lab-C",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 530.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (530.0 > 500.0)"
+    },
+    {
+      "sensor_id": "H03",
+      "sensor_type": "humidity",
+      "location": "Lab-C",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": 75.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (75.0 > 70.0)"
+    },
+    {
+      "sensor_id": "T04",
+      "sensor_type": "temperature",
+      "location": "Workshop",
+      "timestamp": "2026-12-03T10:00:00",
+      "value": -2.0,
+      "status": "alert",
+      "alert_reason": "value_below_min (-2.0 < 0.0)"
+    }
+  ],
+  "failures": [
+    {
+      "sensor_id": "T05",
+      "timestamp": "2026-12-03T10:00:00",
+      "category": "sensor_disabled",
+      "message": "Sensor 'T05' is disabled."
+    },
+    {
+      "sensor_id": "T99",
+      "timestamp": "2026-12-03T10:00:00",
+      "category": "timeout",
+      "message": "Processing timed out after 1.0s."
+    }
+  ]
+}

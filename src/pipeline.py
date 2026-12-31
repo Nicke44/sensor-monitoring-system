@@ -1,10 +1,11 @@
 import csv
 import json
 import math
+import time
 from pathlib import Path
 from typing import Iterable, Iterator
-from datetime import datetime, time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 
 from src.domain import (
     CollectionReport,
@@ -32,11 +33,11 @@ def load_config(path: Path) -> SystemConfig:
 
     timeout_seconds = data.get("timeout_seconds")
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
-        raise ValueError(f"timeout_seconds must be a positive integer or float, got {timeout_seconds!r}.")
+        raise ValueError(f"timeout_seconds must be a positive finite number, got {timeout_seconds!r}.")
 
     thresholds = data.get("thresholds")
     if not isinstance(thresholds, dict):
-        raise ValueError(f"thresholds must be a JSON, got {thresholds!r}.")
+        raise ValueError(f"thresholds must be a JSON object, got {thresholds!r}.")
 
     validated_thresholds: dict[str, dict[str, float]] = {}
 
@@ -66,6 +67,7 @@ def load_config(path: Path) -> SystemConfig:
         timeout_seconds=float(timeout_seconds),
         thresholds=validated_thresholds
     )
+
 
 def stream_readings(path: Path) -> Iterator[RawReading | SensorFailure]:
     required_columns = {"sensor_id", "timestamp", "value"}
@@ -168,7 +170,7 @@ class SensorRegistry:
                 raise ValueError(f"Unsupported sensor type: {sensor_type!r}")
 
     def load_from_csv(self, path: Path, config: SystemConfig) -> None:
-        required_columns = {"sensor_id", "type"}
+        required_columns = {"sensor_id", "sensor_type", "location", "delay_ms", "enabled"}
 
         with path.open("r", encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
@@ -179,7 +181,7 @@ class SensorRegistry:
 
             for row_num, row in enumerate(reader, start=2):
                 sensor_id = (row.get("sensor_id") or "").strip()
-                sensor_type = (row.get("type") or "").strip().lower()
+                sensor_type = (row.get("sensor_type") or "").strip().lower()
                 location = (row.get("location") or "").strip()
                 raw_delay = (row.get("delay_ms") or "0").strip()
                 raw_enabled = (row.get("enabled") or "true").strip().lower()
@@ -191,6 +193,17 @@ class SensorRegistry:
                             timestamp=None,
                             category="invalid_sensor_id",
                             message=f"Row {row_num}: missing sensor_id.",
+                        )
+                    )
+                    continue
+                
+                if sensor_id in self._sensors:
+                    self._registration_failures.append(
+                        SensorFailure(
+                            sensor_id=sensor_id,
+                            timestamp=None,
+                            category="duplicate_sensor",
+                            message=f"Row {row_num}: duplicate sensor_id {sensor_id!r}.",
                         )
                     )
                     continue
@@ -233,7 +246,7 @@ class SensorRegistry:
                         SensorFailure(
                             sensor_id=sensor_id,
                             timestamp=None,
-                            category="invalid_sensor_type",
+                            category="unsupported_sensor_type",
                             message=f"Row {row_num}: unsupported sensor type {sensor_type!r}.",
                         )
                     )
@@ -301,36 +314,38 @@ class SensorCollector:
         elapsed_seconds: float,
     ) -> CollectionReport:
         # Extract alert records separately so callers can inspect alerts without re-filtering.
-        triggered_alerts = [entry for entry in readings if entry.status == "alert"]
-        processed_total = len(readings)
-        failure_total = len(failures)
-        alert_total = len(triggered_alerts)
-        healthy_total = processed_total - alert_total
+        sorted_readings = sorted(readings, key=lambda r: (r.timestamp, r.sensor_id))
+        sorted_alerts = [r for r in sorted_readings if r.status == "alert"]
+        sorted_failures = sorted(failures, key=lambda f: (f.timestamp is None, f.timestamp or datetime.min, f.sensor_id, f.category))
+        
+        healthy_count = sum(1 for r in sorted_readings if r.status == "ok")
+        alert_count = len(sorted_alerts)
+        skipped_count = sum(1 for f in sorted_failures if f.category == "sensor_disabled")
+        failed_count = len(sorted_failures) - skipped_count
 
         # Build a flat summary dictionary matching the CollectionReport contract.
         summary_counts = {
-            "total": processed_total + failure_total,
-            "processed": processed_total,
-            "ok": healthy_total,
-            "alerts": alert_total,
-            "failures": failure_total,
+            "total": len(sorted_readings) + len(sorted_failures),
+            "healthy": healthy_count,
+            "alert": alert_count,
+            "failed": failed_count,
+            "skipped": skipped_count,
         }
 
         # Copy lists defensively so later mutations outside the report cannot corrupt it.
         return CollectionReport(
             mode=mode,
-            readings=list(readings),
-            alerts=triggered_alerts,
-            failures=list(failures),
+            readings=sorted_readings,
+            alerts=sorted_alerts,
+            failures=sorted_failures,
             counts=summary_counts,
             elapsed_seconds=elapsed_seconds,
         )
 
-
     def collect_sequential(self, readings: Iterable[RawReading | SensorFailure]) -> CollectionReport:
         start = time.perf_counter()
         processed: list[ProcessedReading] = []
-        failures: list[SensorFailure] = []
+        failures: list[SensorFailure] = self._registry.registration_failures()
 
         for item in readings:
             # Preserve upstream parsing failures without re-processing them.
@@ -339,7 +354,18 @@ class SensorCollector:
                 continue
 
             try:
+                item_start = time.perf_counter()
                 result = self._process_single(item)
+                if time.perf_counter() - item_start > self._config.timeout_seconds:
+                    failures.append(
+                        SensorFailure(
+                            sensor_id=item.sensor_id,
+                            timestamp=item.timestamp,
+                            category="timeout",
+                            message=f"Processing timed out after {self._config.timeout_seconds}s.",
+                        )
+                    )
+                    continue
             except Exception as exc:
                 # Keep processing remaining readings even if one raises unexpectedly.
                 failures.append(
@@ -362,7 +388,7 @@ class SensorCollector:
     def collect_concurrent(self, readings: Iterable[RawReading | SensorFailure]) -> CollectionReport:
         start = time.perf_counter()
         processed: list[ProcessedReading] = []
-        failures: list[SensorFailure] = []
+        failures: list[SensorFailure] = self._registry.registration_failures()
         raw_readings: list[RawReading] = []
 
         # Separate upstream parsing failures from valid raw readings to process.
@@ -385,7 +411,7 @@ class SensorCollector:
             for future, reading in futures:
                 try:
                     result = future.result(timeout=self._config.timeout_seconds)
-                except (TimeoutError, FuturesTimeoutError):
+                except TimeoutError:
                     timed_out = True
                     future.cancel()
                     failures.append(
@@ -415,12 +441,24 @@ class SensorCollector:
             # Avoid hanging on timed-out worker threads when exiting.
             executor.shutdown(wait=not timed_out, cancel_futures=timed_out)
 
-        elapsed = datetime.perf_counter() - start
+        elapsed = time.perf_counter() - start
         return self._build_report("concurrent", processed, failures, elapsed)
 
 
 class ReportExporter:
     """Export a CollectionReport to JSON or CSV with consistent formatting."""
+
+    @staticmethod
+    def _serialize_reading(item: ProcessedReading) -> dict[str, object]:
+        return {
+            "sensor_id": item.sensor_id,
+            "sensor_type": item.sensor_type,
+            "location": item.location,
+            "timestamp": item.timestamp.isoformat(),
+            "value": item.value,
+            "status": item.status,
+            "alert_reason": item.alert_reason,
+        }
 
     @staticmethod
     def to_json(report: CollectionReport, output_path: Path) -> None:
@@ -437,27 +475,11 @@ class ReportExporter:
             "elapsed_seconds": report.elapsed_seconds,
             "counts": dict(report.counts),
             "readings": [
-                {
-                    "sensor_id": item.sensor_id,
-                    "sensor_type": item.sensor_type,
-                    "location": item.location,
-                    "timestamp": item.timestamp.isoformat(),
-                    "value": item.value,
-                    "status": item.status,
-                    "alert_reason": item.alert_reason,
-                }
+                ReportExporter._serialize_reading(item)
                 for item in report.readings
             ],
             "alerts": [
-                {
-                    "sensor_id": item.sensor_id,
-                    "sensor_type": item.sensor_type,
-                    "location": item.location,
-                    "timestamp": item.timestamp.isoformat(),
-                    "value": item.value,
-                    "status": item.status,
-                    "alert_reason": item.alert_reason,
-                }
+                ReportExporter._serialize_reading(item)
                 for item in report.alerts
             ],
             "failures": [
@@ -471,8 +493,8 @@ class ReportExporter:
             ],
         }
 
-        with output_path.open("w", encoding="utf-8", newline="\n") as handle:
-            json.dump(payload, handle, indent=2)
+        with output_path.open("w", encoding="utf-8", newline="\n") as f:
+            json.dump(payload, f, indent=2)
 
     @staticmethod
     def to_csv(report: CollectionReport, output_path: Path) -> None:
@@ -497,8 +519,8 @@ class ReportExporter:
             "message",
         ]
 
-        with output_path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        with output_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
 
             for item in report.readings:

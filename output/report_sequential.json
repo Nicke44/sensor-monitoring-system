@@ -1,0 +1,70 @@
+{
+  "mode": "sequential",
+  "elapsed_seconds": 0.5628175999991072,
+  "counts": {
+    "total": 4,
+    "healthy": 2,
+    "alert": 2,
+    "failed": 0,
+    "skipped": 0
+  },
+  "readings": [
+    {
+      "sensor_id": "E01",
+      "sensor_type": "energy",
+      "location": "Lab-B",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 400.0,
+      "status": "ok",
+      "alert_reason": null
+    },
+    {
+      "sensor_id": "H01",
+      "sensor_type": "humidity",
+      "location": "Lab-A",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 72.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (72.0 > 70.0)"
+    },
+    {
+      "sensor_id": "T01",
+      "sensor_type": "temperature",
+      "location": "Lab-A",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 22.0,
+      "status": "ok",
+      "alert_reason": null
+    },
+    {
+      "sensor_id": "T02",
+      "sensor_type": "temperature",
+      "location": "Lab-B",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 35.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (35.0 > 30.0)"
+    }
+  ],
+  "alerts": [
+    {
+      "sensor_id": "H01",
+      "sensor_type": "humidity",
+      "location": "Lab-A",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 72.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (72.0 > 70.0)"
+    },
+    {
+      "sensor_id": "T02",
+      "sensor_type": "temperature",
+      "location": "Lab-B",
+      "timestamp": "2026-12-03T09:00:00",
+      "value": 35.0,
+      "status": "alert",
+      "alert_reason": "value_above_max (35.0 > 30.0)"
+    }
+  ],
+  "failures": []
+}

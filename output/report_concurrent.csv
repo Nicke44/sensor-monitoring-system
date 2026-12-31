@@ -1,0 +1,5 @@
+record_type,sensor_id,sensor_type,location,timestamp,value,status,alert_reason,category,message
+reading,E01,energy,Lab-B,2026-12-03T09:00:00,400.0,ok,,,
+reading,H01,humidity,Lab-A,2026-12-03T09:00:00,72.0,alert,value_above_max (72.0 > 70.0),,
+reading,T01,temperature,Lab-A,2026-12-03T09:00:00,22.0,ok,,,
+reading,T02,temperature,Lab-B,2026-12-03T09:00:00,35.0,alert,value_above_max (35.0 > 30.0),,

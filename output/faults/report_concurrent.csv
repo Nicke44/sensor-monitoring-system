@@ -1,0 +1,7 @@
+record_type,sensor_id,sensor_type,location,timestamp,value,status,alert_reason,category,message
+reading,E01,energy,Lab-B,2026-12-04T08:00:00,420.0,ok,,,
+failure,T01,,,2026-12-04T08:00:00,,failure,,invalid_value,Row 2: invalid value 'not-a-number'.
+failure,T05,,,2026-12-04T08:00:00,,failure,,sensor_disabled,Sensor 'T05' is disabled.
+failure,T99,,,2026-12-04T08:00:00,,failure,,timeout,Processing timed out after 1.0s.
+failure,UNKNOWN,,,2026-12-04T08:00:00,,failure,,unknown_sensor,Sensor 'UNKNOWN' is not registered.
+failure,H01,,,,,failure,,invalid_timestamp,Row 3: invalid ISO timestamp 'bad-date'.
