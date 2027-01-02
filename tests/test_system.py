@@ -12,7 +12,7 @@ from src.domain import (
     RawReading,
     SystemConfig,
     TemperatureSensor,
-    evaluate_threshold
+    is_out_threshold
 )
 from src.pipeline import (
     ReportExporter,
@@ -34,9 +34,9 @@ def _config(timeout_seconds: float = 0.2) -> SystemConfig:
     )
 
 def test_evaluate_threshold_normal_and_alert() -> None:
-    assert evaluate_threshold(22.0, 0.0, 30.0) == (False, None)
-    assert evaluate_threshold(35.0, 0.0, 30.0) is True
-    assert evaluate_threshold(-2.0, 0.0, 30.0) is True
+    assert is_out_threshold(22.0, 0.0, 30.0) == (False, None)
+    assert is_out_threshold(35.0, 0.0, 30.0) is True
+    assert is_out_threshold(-2.0, 0.0, 30.0) is True
 
 def test_sensor_boundaries_and_non_finite() -> None:
     temp = TemperatureSensor("T01", "Lab-A", 0, True, 0.0, 30.0)
@@ -49,5 +49,5 @@ def test_sensor_boundaries_and_non_finite() -> None:
     assert eng.evaluate(501.0)[0] is True
 
     with pytest.raises(ValueError):
-        evaluate_threshold(math.nan, 0.0, 30.0)
+        is_out_threshold(math.nan, 0.0, 30.0)
 

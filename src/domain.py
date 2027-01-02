@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 
-def evaluate_threshold(value: float, min_value: float | None=None, max_value: float | None=None) -> tuple[bool, str | None]:
+def is_out_threshold(value: float, min_value: float | None=None, max_value: float | None=None) -> tuple[bool, str | None]:
     if not math.isfinite(value):
         raise ValueError(f"Non-finite value: {value}")
     if min_value is not None and value < min_value:
@@ -65,7 +65,7 @@ class TemperatureSensor(Sensor):
         return "temperature"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        return evaluate_threshold(value, self._min_temp, self._max_temp)
+        return is_out_threshold(value, self._min_temp, self._max_temp)
 
 
 class HumiditySensor(Sensor):
@@ -79,7 +79,7 @@ class HumiditySensor(Sensor):
         return "humidity"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        return evaluate_threshold(value, self._min_humidity, self._max_humidity)
+        return is_out_threshold(value, self._min_humidity, self._max_humidity)
 
 
 class EnergySensor(Sensor):
@@ -92,7 +92,7 @@ class EnergySensor(Sensor):
         return "energy"
 
     def evaluate(self, value: float) -> tuple[bool, str | None]:
-        return evaluate_threshold(value, None, self._max_energy)
+        return is_out_threshold(value, None, self._max_energy)
 
 
 @dataclass(frozen=True)
